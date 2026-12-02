@@ -91,12 +91,19 @@ def main():
             assert result.replace(b"\r\n", b"\n") == expected.replace(b"\r\n", b"\n"), (
                 platform.platform(), repr(result), repr(expected))
 
+        def check_stats(expected):
+            result = run(["pushtext", "--stats", "selection_sort"], cwd=folder, env=publisher)
+            unit = "pull" if expected == 1 else "pulls"
+            assert result.stdout.decode().strip() == f"{account}/selection_sort: {expected} {unit}"
+
         source = "\t// café λ\nint answer = 42;\r\n\n".encode()
         sample.write_bytes(source)
         first = run(["pushtext", "selection_sort", sample.name], cwd=root, env=publisher,
                     input=("classroom-demo\n" + account + "\n").encode())
         assert ("pulltext " + account + "/selection_sort").encode() in first.stdout
+        check_stats(0)
         check(source)
+        check_stats(1)
         if os.environ.get("TC_VERIFY_REINSTALL") == "pipx":
             subprocess.run([sys.executable, "-m", "pipx", "reinstall", "terminal-copy"],
                            check=True, timeout=160)
@@ -106,7 +113,8 @@ def main():
             sample.write_bytes(updated)
             run(["pushtext", "selection_sort", str(sample)], cwd=folder, env=publisher, input=b"")
             check(updated)
-        print(f"Verified first push, name collision, independent pull, native paste, updates and failed pull on {platform.system()}.")
+        check_stats(3)
+        print(f"Verified publishing, private pull totals, native paste, updates and failed pull on {platform.system()}.")
 
 
 if __name__ == "__main__":

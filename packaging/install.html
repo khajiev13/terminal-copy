@@ -48,5 +48,12 @@ pipx ensurepath</code></pre>
   <p>To share your own code, run this from the folder containing your file.</p>
   <pre><code>pushtext selection_sort selection.c</code></pre>
   <p>Your first push asks for a username. Share the pull command it prints. Pushing the same ID again updates the example. Each snippet is public to anyone who knows its address.</p>
+  <h2 id="stats">Check a snippet’s pull count</h2>
+  <p>Only the publisher can see the total. On the computer you used to publish the snippet, run this with client 0.1.2 or newer. The Docker launcher accepts the same command using its saved publisher volume.</p>
+  <pre><code>pushtext --stats selection_sort</code></pre>
+  <p>Each <code>username/id</code> keeps its count when you replace the text. From the start of tracking, each download served to <code>pulltext</code> 0.1.1 or newer counts once, including repeat pulls and downloads followed by a clipboard error. The counter stores no student identifiers.</p>
+  <h3>Upgrade an existing installation</h3>
+  <p>With Homebrew, run <code>brew update</code> followed by <code>brew upgrade khajiev13/tap/terminal-copy</code>. With pipx, install the current wheel over your previous version. Both upgrades keep the publishing key on your computer.</p>
+  <pre><code>pipx install --force @@WHEEL@@</code></pre>
   <footer>Client @@VERSION@@ · <a href="@@WHEEL@@">Download the Python wheel</a> · <a href="https://github.com/khajiev13/terminal-copy">Source on GitHub</a></footer>
 </main></body></html>

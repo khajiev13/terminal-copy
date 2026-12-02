@@ -52,6 +52,11 @@ def main() -> None:
         return compose("run", "--rm", "--no-deps", "-T", "cli", "python",
                        "/opt/terminal-copy/desktop_bridge.py", "teacher/class", capture=True)
 
+    def check_count(expected: bytes) -> None:
+        actual = compose("run", "--rm", "--no-deps", "-T", "cli",
+                         "pushtext", "--stats", "class", capture=True)
+        assert actual.strip() == expected, actual
+
     print(f"Testing isolated Compose project {project}", flush=True)
     try:
         compose("build", "app", "cli")
@@ -77,7 +82,9 @@ def main() -> None:
             publish(source, first=True)
             path = "/v1/texts/teacher/class"
             assert get(base + path) == text
+            check_count(b"teacher/class: 0 pulls")
             assert read_with_client() == text
+            check_count(b"teacher/class: 1 pull")
 
             other = Request(base + path, method="PUT", data=b"other publisher",
                             headers={"Authorization": "Bearer " + secrets.token_urlsafe(32)})
@@ -97,10 +104,12 @@ def main() -> None:
             new = [compose("ps", "-q", name, capture=True).strip() for name in services]
             assert all(before and after and before != after for before, after in zip(original, new))
             assert get(base + path) == text
+            check_count(b"teacher/class: 1 pull")
             assert read_with_client() == text
             source.write_bytes(b"updated after restart\n")
             publish(source)
             assert get(base + path) == source.read_bytes()
+            check_count(b"teacher/class: 2 pulls")
         print("Passed wheel hashes, packaged publish and pull, ownership and restart persistence.",
               flush=True)
     finally:

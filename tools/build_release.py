@@ -69,6 +69,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp)
         shutil.copy(ROOT / "pyproject.toml", stage)
+        shutil.copy(ROOT / "LICENSE", stage)
         shutil.copytree(ROOT / "terminal_copy", stage / "terminal_copy", ignore=shutil.ignore_patterns("__pycache__"))
         env = dict(os.environ, SOURCE_DATE_EPOCH="1704067200")
         subprocess.run(["uv", "build", "--wheel", "--out-dir", str(stage / "dist")], cwd=stage, env=env, check=True)

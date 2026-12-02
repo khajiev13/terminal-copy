@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,38 @@ BUNDLE = ROOT / "packaging/docker-client"
 
 
 class DockerClientTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "uses a POSIX stand-in for the Docker executable")
+    def test_stats_uses_the_publisher_volume_and_forwards_output_and_exit_code(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("docker", "docker.exe"):
+                stub = root / name
+                stub.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$ARGS_LOG"\n'
+                                'if [ "$FIXTURE_EXIT" -eq 0 ]; then echo "teacher/demo: 2 pulls"; fi\n'
+                                'exit "$FIXTURE_EXIT"\n')
+                stub.chmod(0o700)
+            log = root / "docker-args"
+            env = dict(os.environ, ARGS_LOG=str(log), PATH=directory + os.pathsep + os.environ["PATH"],
+                       TERMINAL_COPY_DOCKER_VOLUME="class-owner", TERMINAL_COPY_DOCKER_IMAGE="class-client",
+                       TC_LAUNCHER=str(BUNDLE / "terminal-copy.ps1"))
+            launchers = [["sh", str(BUNDLE / "terminal-copy"), "pushtext", "--stats", "demo"]]
+            if shell := shutil.which("pwsh"):
+                launchers.extend((
+                    [shell, "-NoProfile", "-File", env["TC_LAUNCHER"], "pushtext", "--stats", "demo"],
+                    [shell, "-NoProfile", "-Command", "& $env:TC_LAUNCHER pushtext --stats demo; exit $LASTEXITCODE"],
+                ))
+            for command in launchers:
+                for expected in (0, 4):
+                    with self.subTest(command=command, expected=expected):
+                        result = subprocess.run(command, env=dict(env, FIXTURE_EXIT=str(expected)),
+                                                capture_output=True, cwd=directory)
+                        self.assertEqual(result.returncode, expected, result.stderr)
+                        self.assertEqual(result.stdout, b"teacher/demo: 2 pulls\n" if expected == 0 else b"")
+                        args = log.read_text().splitlines()
+                        self.assertEqual(args[-4:], ["class-client", "pushtext", "--stats", "demo"])
+                        self.assertIn("type=volume,src=class-owner,dst=/var/lib/terminal-copy", args)
+                        self.assertFalse(any("/input/source" in arg for arg in args))
+
     @unittest.skipUnless(os.name == "nt" and os.environ.get("TERMINAL_COPY_TEST_DESKTOP") == "1",
                          "requires a disposable Windows desktop clipboard")
     def test_windows_launcher_preserves_unicode_and_failed_pull(self):
@@ -55,7 +88,7 @@ public class DockerFixture {
     @unittest.skipUnless(os.name == "posix" and os.environ.get("TERMINAL_COPY_TEST_DOCKER") == "1",
                          "requires Docker and the built release client image")
     def test_real_docker_launchers_share_private_identity_and_copy_after_success(self):
-        image = os.environ.get("TERMINAL_COPY_DOCKER_IMAGE", "terminal-copy-client:0.1.1")
+        image = os.environ.get("TERMINAL_COPY_DOCKER_IMAGE", "terminal-copy-client:0.1.2")
         volume = "terminal-copy-client-test-" + uuid4().hex
         fixture = """
 import sys

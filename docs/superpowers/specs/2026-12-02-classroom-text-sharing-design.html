@@ -55,6 +55,8 @@
   </ul>
 
   <h2>How MongoDB stores shared text</h2>
+  <p><strong>Publisher pull counts.</strong> Starting with client 0.1.2, <code>pushtext --stats ID</code> uses the saved publisher key to show the total for that username and ID. The server counts each successful text request from a client identifying itself as <code>pulltext</code> (0.1.1 and later), including repeats. The counter starts at zero at rollout, survives replacement of the text and contains no student identifiers. The server can observe a download request but cannot observe what happens to the clipboard afterward.</p>
+  <p>MongoDB creates a document in <code>pull_counts</code> on the first counted download and increments it atomically. Its key is the full <code>username/id</code> address. The private statistics endpoint verifies the publisher key, then returns the count or zero for a published snippet with no recorded downloads.</p>
   <p>Each publisher has one document in the <code>publishers</code> collection. Its primary key (<code>_id</code>) is the username. Inside the document, <code>texts</code> maps each snippet ID to the exact text the user pushed. For example, two pushes from the same teacher could produce this document.</p>
   <pre><code>{
   "_id": "khajiev13",

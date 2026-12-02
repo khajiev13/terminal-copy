@@ -177,6 +177,47 @@ def test_concurrent_claims_and_parallel_updates(storage):
     assert db.publishers.count_documents({}) == 1
 
 
+def test_private_pull_counts_survive_republishing(storage):
+    worker, db = storage
+    client = worker()
+    path = "/v1/texts/teacher/demo"
+    cli = {"User-Agent": "Terminal-Copy/1 (classroom CLI)"}
+    owner = {"Authorization": "Bearer " + KEY}
+    # Simulate a snippet published before the server began recording downloads.
+    db.publishers.insert_one({"_id": "teacher", "texts": {"demo": "", "other": "old"},
+                              "owner_verifier": hashlib.sha256(KEY.encode()).hexdigest()})
+    assert client.get(path + "/stats", headers=owner).json == {"pulls": 0}
+    assert client.get(path + "/stats").status_code == 401
+    assert client.get(path + "/stats", headers={"Authorization": "Bearer " + OTHER_KEY}).status_code == 404
+    assert client.get(path, headers={"User-Agent": "browser"}).data == b""
+    assert client.head(path, headers=cli).status_code == 200
+    assert client.get("/v1/texts/teacher/missing", headers=cli).status_code == 404
+    assert client.get("/v1/texts/teacher/missing/stats", headers=owner).status_code == 404
+    assert client.get(path, headers=cli).data == b""
+    assert put(client, body=b"new text").status_code == 200
+    assert client.get(path, headers=cli).data == b"new text"
+    for _ in range(2):
+        stats = client.get(path + "/stats", headers={**owner, **cli})
+        assert stats.cache_control.no_store
+        assert stats.json == {"pulls": 2}
+    assert client.get("/v1/texts/teacher/other/stats", headers=owner).json == {"pulls": 0}
+    assert put(client, user="pupil", key=OTHER_KEY).status_code == 201
+    pupil = {"Authorization": "Bearer " + OTHER_KEY}
+    assert client.get("/v1/texts/pupil/demo/stats", headers=pupil).json == {"pulls": 0}
+    assert client.get("/v1/texts/pupil/demo/stats", headers=owner).status_code == 404
+
+
+def test_concurrent_first_pulls_are_all_counted(storage):
+    worker, _ = storage
+    clients = [worker() for _ in range(8)]
+    assert put(clients[0]).status_code == 201
+    path = "/v1/texts/teacher/demo"
+    cli = {"User-Agent": "Terminal-Copy/1 (classroom CLI)"}
+    assert race(lambda client: client.get(path, headers=cli).data, clients) == [b"first"] * len(clients)
+    response = clients[0].get(path + "/stats", headers={"Authorization": "Bearer " + KEY})
+    assert response.json == {"pulls": len(clients)}
+
+
 def test_storage_budget_includes_bson_and_rolls_back_failed_changes(storage):
     worker, db = storage
     old = b"o" * 256

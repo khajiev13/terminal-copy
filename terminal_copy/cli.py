@@ -70,6 +70,7 @@ def transfer(server: str, address: str, data: Optional[bytes] = None,
                                      method="GET" if data is None else "PUT")
     if token is not None:
         request.add_unredirected_header("Authorization", "Bearer " + token)
+    if data is not None:
         request.add_header("Content-Type", "text/plain; charset=utf-8")
     handlers = [NoRedirect()]
     if server.startswith("http:"):
@@ -145,14 +146,38 @@ def publish(server, snippet, data):
     return owner.username
 
 
+def show_pull_count(server: str, snippet: str) -> None:
+    directory = identity.config_dir()
+    with identity.setup_lock(directory):
+        owner = identity.load(directory, server)
+    if owner is None or not owner.confirmed:
+        raise ValueError("Publish a file successfully from this computer before requesting pull counts.")
+    address = f"{owner.username}/{snippet}"
+    body = transfer(server, address + "/stats", token=owner.token)
+    try:
+        stats = json.loads(body or "")
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("The service returned an invalid pull count.") from exc
+    count = stats.get("pulls") if isinstance(stats, dict) else None
+    if type(count) is not int or count < 0:
+        raise ValueError("The service returned an invalid pull count.")
+    unit = "pull" if count == 1 else "pulls"
+    print(f"{address}: {count} {unit}")
+
+
 def pushtext():
-    parser = argparse.ArgumentParser(prog="pushtext", description="Publish a UTF-8 text file.")
+    parser = argparse.ArgumentParser(prog="pushtext", description="Publish a UTF-8 text file or check its pull count.")
     parser.add_argument("id", metavar="ID")
-    parser.add_argument("file", metavar="FILE", type=Path)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("file", metavar="FILE", nargs="?", type=Path)
+    action.add_argument("--stats", action="store_true", help="Show the pull count for your snippet.")
     args = parser.parse_args()
     try:
         if not identity.NAME.fullmatch(args.id):
             raise ValueError("Invalid snippet ID. " + NAME_HINT)
+        if args.stats:
+            show_pull_count(service_url(), args.id)
+            return 0
         with args.file.open("rb") as source:
             data = source.read(MAX_BYTES + 1)
         validated_text(data)

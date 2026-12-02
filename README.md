@@ -23,6 +23,22 @@ The first push asks for a username and saves a private publishing key on your co
 
 Every published snippet is public. Use this for material you would share openly, and review copied code in an editor before running it. [Security policy](SECURITY.md)
 
+## Check how often a snippet was pulled
+
+On the computer you used to publish the snippet, run this with Terminal Copy 0.1.2 or newer. Only the publisher can see the total, using the saved key.
+
+```sh
+pushtext --stats selection_sort
+```
+
+Each `username/id` has its own total, which carries over when you replace the text. Counting starts when the server starts tracking. Each download it serves to `pulltext` 0.1.1 or newer counts once, including repeat pulls and downloads followed by a clipboard error. The counter stores no student identifiers.
+
+To upgrade with Homebrew, run `brew update` followed by `brew upgrade khajiev13/tap/terminal-copy`. For an existing pipx install, use the new wheel URL. Both upgrades keep your saved publisher key.
+
+```sh
+pipx install --force https://terminal-copy.labtutor.app/releases/terminal_copy-0.1.2-py3-none-any.whl
+```
+
 ## Run your own server
 
 From a clone of this repository, start Flask and MongoDB with Docker Compose.

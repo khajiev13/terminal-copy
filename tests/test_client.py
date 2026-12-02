@@ -57,6 +57,11 @@ class TextService(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.reads.append((self.path, self.headers.get("Authorization")))
+        if self.server.redirect:
+            self.send_response(307)
+            self.send_header("Location", self.server.redirect)
+            self.end_headers()
+            return
         found = self.path in self.server.texts
         self.send_response(200 if found else 404)
         if self.server.truncate and found:
@@ -136,6 +141,55 @@ class ClientTests(unittest.TestCase):
         again = self.command("pushtext", "a", self.file.name)
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual(self.server.writes[0], self.server.writes[1])
+
+    def test_stats_uses_saved_publisher_key_for_a_read_only_query(self):
+        result = self.command("pushtext", "sort", self.file.name, stdin="teacher\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path = "/v1/texts/teacher/sort/stats"
+        for count, label in [(0, "0 pulls"), (1, "1 pull"), (12, "12 pulls")]:
+            self.server.texts[path] = f'{{"pulls": {count}}}'.encode()
+            result = self.command("pushtext", "--stats", "sort")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, f"teacher/sort: {label}\n")
+            self.assertEqual(result.stderr, "")
+        self.assertEqual(self.server.reads, [(path, self.server.owners["teacher"])] * 3)
+        self.assertEqual(len(self.server.writes), 1)
+        for bad_response in (b"{}", b"invalid", b'{"pulls": true}', b'{"pulls": -1}'):
+            self.server.texts[path] = bad_response
+            result = self.command("pushtext", "--stats", "sort")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, "")
+            self.assertNotIn("Traceback", result.stderr)
+
+    def test_stats_requires_confirmed_identity_without_prompting(self):
+        def check_denied():
+            result = self.command("pushtext", "--stats", "sort", stdin="never-claim\n")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("publish", result.stderr.lower())
+            self.assertNotIn("Choose a username", result.stderr)
+            self.assertEqual(self.server.reads, [])
+        check_denied()
+        self.assertEqual(self.server.writes, [])
+        self.server.drop = True
+        self.assertNotEqual(self.command("pushtext", "sort", self.file.name, stdin="teacher\n").returncode, 0)
+        check_denied()
+        self.assertEqual(len(self.server.writes), 1)
+
+    def test_stats_rejects_redirects_and_server_changes(self):
+        self.assertEqual(self.command("pushtext", "a", self.file.name, stdin="teacher\n").returncode, 0)
+        with service() as other:
+            self.server.redirect = other.url + "/v1/texts/teacher/a/stats"
+            redirected = self.command("pushtext", "--stats", "a")
+            self.assertNotEqual(redirected.returncode, 0)
+            self.assertIn("redirect", redirected.stderr.lower())
+            changed = self.command("pushtext", "--stats", "a",
+                                   env=dict(self.env, TERMINAL_COPY_SERVER=other.url))
+            self.assertNotEqual(changed.returncode, 0)
+            self.assertIn("another server", changed.stderr)
+            self.assertEqual(other.reads, [])
+            self.assertEqual(other.writes, [])
+            self.assertNotIn(self.server.owners["teacher"].split()[1],
+                             redirected.stderr + changed.stderr + redirected.stdout + changed.stdout)
 
     def test_damaged_saved_identity_is_preserved(self):
         self.assertEqual(self.command("pushtext", "a", self.file.name, stdin="person\n").returncode, 0)

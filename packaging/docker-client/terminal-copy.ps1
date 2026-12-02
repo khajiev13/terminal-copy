@@ -2,13 +2,21 @@
 param(
     [Parameter(Position=0)][string]$Command,
     [Parameter(Position=1)][string]$Address,
-    [Parameter(Position=2)][string]$FilePath
+    [Parameter(Position=2)][string]$FilePath,
+    [Alias('-stats')][switch]$Stats
 )
 $ErrorActionPreference = 'Stop'
-$usage = "Usage: .\terminal-copy.ps1 pushtext ID FILE or .\terminal-copy.ps1 pulltext USER/ID"
+$usage = "Usage: .\terminal-copy.ps1 pushtext ID FILE | pushtext --stats ID | pulltext USER/ID"
 if ($Command -in @('--help', '-h')) { Write-Output $usage; exit 0 }
+# Interactive PowerShell passes --stats positionally. The -File host binds the switch.
+if ($Command -eq 'pushtext' -and $Address -eq '--stats') {
+    $Stats = $true
+    $Address = $FilePath
+    $FilePath = $null
+}
+$needsFile = $Command -eq 'pushtext' -and !$Stats
 if (($Command -notin @('pushtext','pulltext')) -or !$Address -or $args.Count -or
-    ($Command -eq 'pushtext' -and !$FilePath) -or ($Command -eq 'pulltext' -and $FilePath)) {
+    ($Stats -and $Command -ne 'pushtext') -or $needsFile -ne [bool]$FilePath) {
     [Console]::Error.WriteLine($usage)
     exit 2
 }
@@ -48,7 +56,6 @@ $temporary = $null
 $stream = $null
 $process = $null
 try {
-    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $image = $env:TERMINAL_COPY_DOCKER_IMAGE
     if (!$image) { $image = 'terminal-copy-client:@@VERSION@@' }
     $options = @('run','--rm','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges',
@@ -56,17 +63,24 @@ try {
     if ($env:TERMINAL_COPY_DOCKER_NETWORK) { $options += @('--network', $env:TERMINAL_COPY_DOCKER_NETWORK) }
     $docker = (Get-Command docker.exe -CommandType Application -TotalCount 1).Path
     if ($Command -eq 'pushtext') {
+        $volume = $env:TERMINAL_COPY_DOCKER_VOLUME
+        if (!$volume) {
+            $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            $volume = "terminal-copy-windows-$sid"
+        }
+        $options += @('--mount', "type=volume,src=$volume,dst=/var/lib/terminal-copy")
+        if ($Stats) {
+            & $docker @options $image pushtext --stats $Address
+            exit $LASTEXITCODE
+        }
         $file = Get-Item -LiteralPath $FilePath
         if (!($file -is [IO.FileInfo])) { throw 'Select one regular file.' }
-        $volume = $env:TERMINAL_COPY_DOCKER_VOLUME
-        if (!$volume) { $volume = "terminal-copy-windows-$sid" }
-        $options += @('-i','-v', ($file.FullName + ':/input/source:ro'), '--mount',
-                      "type=volume,src=$volume,dst=/var/lib/terminal-copy", $image,
-                      'pushtext','--',$Address,'/input/source')
+        $options += @('-i','-v', ($file.FullName + ':/input/source:ro'), $image, 'pushtext','--',$Address,'/input/source')
         if ($MyInvocation.ExpectingInput) { $input | & $docker @options } else { & $docker @options }
         exit $LASTEXITCODE
     }
 
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $temporary = [IO.Path]::GetTempFileName()
     $acl = Get-Acl -LiteralPath $temporary
     $acl.SetSecurityDescriptorSddlForm("D:P(A;;FA;;;$sid)")

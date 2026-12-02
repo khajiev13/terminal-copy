@@ -22,6 +22,19 @@ SITE_DIR = Path(__file__).resolve().parent.parent / "site"
 MAX_BODY = 256 * 1024
 IDENTIFIER = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
 BEARER = re.compile(r"(?i:Bearer) ([A-Za-z0-9_-]{43})")
+PULL_CLIENT = "Terminal-Copy/1 (classroom CLI)"
+
+
+def validate_address(user: str, snippet: str) -> None:
+    if not IDENTIFIER.fullmatch(user) or not IDENTIFIER.fullmatch(snippet):
+        abort(400, description="Invalid username or snippet ID.")
+
+
+def publisher_verifier() -> str:
+    auth = BEARER.fullmatch(request.headers.get("Authorization", ""))
+    if not auth:
+        abort(401, description="A publisher key is required.")
+    return hashlib.sha256(auth[1].encode("ascii")).hexdigest()
 
 
 def create_app(config: Mapping[str, Any] | None = None) -> Flask:
@@ -87,18 +100,15 @@ def register_routes(app: Flask, repository: SnippetRepository) -> None:
     def snippet_text(user: str, snippet: str) -> Response:
         if request.method == "PUT":
             repository.count_write_attempt()
-        if not IDENTIFIER.fullmatch(user) or not IDENTIFIER.fullmatch(snippet):
-            abort(400, description="Invalid username or snippet ID.")
+        validate_address(user, snippet)
         if request.method != "PUT":
-            text = repository.get_text(user, snippet)
+            count_pull = request.method == "GET" and request.headers.get("User-Agent") == PULL_CLIENT
+            text = repository.get_text(user, snippet, count_pull=count_pull)
             if text is None:
                 abort(404, description="Snippet not found.")
             return Response(text, content_type="text/plain; charset=utf-8")
 
-        auth = BEARER.fullmatch(request.headers.get("Authorization", ""))
-        if not auth:
-            abort(401, description="A publisher key is required.")
-        verifier = hashlib.sha256(auth[1].encode("ascii")).hexdigest()
+        verifier = publisher_verifier()
         body = request.get_data(cache=False)
         # Read one byte past the limit so a chunked body cannot be silently truncated.
         if len(body) > MAX_BODY:
@@ -113,3 +123,11 @@ def register_routes(app: Flask, repository: SnippetRepository) -> None:
             abort(400, description="Snippet must not contain a NUL character.")
         created = repository.save_text(user, snippet, verifier, text)
         return Response(status=201 if created else 200)
+
+    @app.get("/v1/texts/<user>/<snippet>/stats")
+    def snippet_stats(user: str, snippet: str) -> Response:
+        validate_address(user, snippet)
+        pulls = repository.get_pull_count(user, snippet, publisher_verifier())
+        if pulls is None:
+            abort(404, description="No statistics found for this publisher and snippet.")
+        return jsonify(pulls=pulls)

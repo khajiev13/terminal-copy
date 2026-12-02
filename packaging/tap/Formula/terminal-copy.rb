@@ -3,9 +3,9 @@ class TerminalCopy < Formula
 
   desc "Share source files by name and copy them into the desktop clipboard"
   homepage "https://terminal-copy.labtutor.app"
-  url "https://terminal-copy.labtutor.app/releases/terminal_copy-0.1.1-py3-none-any.whl", using: :nounzip
-  version "0.1.1"
-  sha256 "dc048070023ee268bb30c2b236250d2ee07c43a6b9d05e201db5710f5dbe6ec9"
+  url "https://terminal-copy.labtutor.app/releases/terminal_copy-0.1.2-py3-none-any.whl", using: :nounzip
+  version "0.1.2"
+  sha256 "8ab6f73925b8340962671cd5c7994bf7605acb036b4ddd4ea0149a171e05cc69"
 
   depends_on "python@3.14"
 

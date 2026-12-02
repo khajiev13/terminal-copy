@@ -62,13 +62,28 @@ class SnippetRepository:
         if not hello.get("isWritablePrimary") or hello.get("setName") != "rs0":
             raise StorageUnavailable("Storage is waiting for the replica set primary.")
 
-    def get_text(self, user: str, snippet: str) -> str | None:
+    def get_text(self, user: str, snippet: str, *, count_pull: bool = False) -> str | None:
         with _storage_access():
             result = self._db.publishers.find_one(
                 {"_id": user},
                 {"_id": 0, "text": {"$getField": {"input": "$texts", "field": snippet}}},
             )
-        return result.get("text") if result else None
+            text = result.get("text") if result else None
+            if text is not None and count_pull:
+                self._db.pull_counts.update_one(
+                    {"_id": f"{user}/{snippet}"}, {"$inc": {"pulls": 1}}, upsert=True,
+                )
+            return text
+
+    def get_pull_count(self, user: str, snippet: str, verifier: str) -> int | None:
+        with _storage_access():
+            publisher = self._db.publishers.find_one(
+                {"_id": user, f"texts.{snippet}": {"$exists": True}}, {"owner_verifier": 1},
+            )
+            if publisher is None or not hmac.compare_digest(publisher["owner_verifier"], verifier):
+                return None
+            counter = self._db.pull_counts.find_one({"_id": f"{user}/{snippet}"}, {"pulls": 1})
+            return counter["pulls"] if counter else 0
 
     def count_write_attempt(self) -> None:
         """Reserve a slot in the fixed UTC minute, shared by every worker."""

@@ -82,6 +82,14 @@ using System;
 using System.IO;
 class DockerOutput {
   public static int Main(string[] args) {
+    if (args.Length >= 4 && args[args.Length-3] == "pushtext" && args[args.Length-2] == "--stats"
+        && args[args.Length-1] == "demo") {
+      string mount = "type=volume,src=" + Environment.GetEnvironmentVariable("TERMINAL_COPY_DOCKER_VOLUME")
+                     + ",dst=/var/lib/terminal-copy";
+      if (Array.IndexOf(args, mount) < 0) return 2;
+      Console.WriteLine(Environment.GetEnvironmentVariable("TC_FIXTURE_STATS"));
+      return 0;
+    }
     if (args.Length < 3 || args[args.Length-3] != "/opt/terminal-copy/desktop_bridge.py") return 2;
     if (args[args.Length-1].EndsWith("/missing")) return 1;
     using (var text = File.OpenRead(Environment.GetEnvironmentVariable("TC_FIXTURE")))
@@ -97,6 +105,7 @@ class DockerOutput {
     else:
         stub = directory / "docker"
         stub.write_text('#!/bin/sh\nfor arg do last="$arg"; done\n'
+                        'case "$*" in *" pushtext --stats demo") echo "$TC_FIXTURE_STATS"; exit 0;; esac\n'
                         'case "$last" in */missing) exit 1;; esac\ncat "$TC_FIXTURE"\n')
         stub.chmod(0o755)
 
@@ -132,7 +141,8 @@ def main() -> None:
                 shutil.copyfile(Path(os.environ["SystemRoot"]) / "System32" / "where.exe",
                                 second / "docker.exe")
                 paths.insert(1, str(second))
-            env.update(PATH=os.pathsep.join(paths), TC_FIXTURE=str(sample))
+            env.update(PATH=os.pathsep.join(paths), TC_FIXTURE=str(sample),
+                       TC_FIXTURE_STATS=account + "/demo: 1 pull")
         else:
             subprocess.run(["docker", "build", "-t", image, str(kit)], check=True, timeout=360)
 
@@ -155,6 +165,9 @@ def main() -> None:
                 # GUI editors normalize platform newlines, including a source with mixed LF and CRLF.
                 expected = source.replace(b"\r\n", b"\n")
                 assert paste().replace(b"\r\n", b"\n") == expected
+                stats = subprocess.run([*launcher, "pushtext", "--stats", "demo"], env=env, cwd=directory,
+                                       capture_output=True, timeout=90, check=True)
+                assert stats.stdout.strip() == (address + ": 1 pull").encode(), stats.stdout
                 missing = subprocess.run([*launcher, "pulltext", account + "/missing"], env=env,
                                          cwd=directory, timeout=90)
                 assert missing.returncode != 0

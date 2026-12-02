@@ -1,5 +1,6 @@
 **
 !pyproject.toml
+!LICENSE
 !terminal_copy/
 terminal_copy/**
 !terminal_copy/*.py

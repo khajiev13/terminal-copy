@@ -20,12 +20,12 @@
   <nav aria-label="Installation instructions"><a href="#windows">Windows</a><a href="#linux">Linux</a><a href="#mac">macOS</a><a href="#docker">Docker</a><a href="#use">Try it</a></nav>
   <h2>Install both commands</h2>
   <p>If you have Python 3.9 or newer and pipx, run this in your terminal.</p>
-  <pre><code>pipx install https://terminal-copy.labtutor.app/releases/terminal_copy-0.1.1-py3-none-any.whl</code></pre>
+  <pre><code>pipx install https://terminal-copy.labtutor.app/releases/terminal_copy-0.1.2-py3-none-any.whl</code></pre>
   <h3 id="windows">Windows</h3>
   <p>Install <a href="https://www.python.org/downloads/windows/">Python for Windows</a> with its <code>py</code> launcher. In PowerShell or Command Prompt, run the following, then open a fresh terminal.</p>
   <pre><code>py -m pip install --user pipx
 py -m pipx ensurepath
-py -m pipx install https://terminal-copy.labtutor.app/releases/terminal_copy-0.1.1-py3-none-any.whl</code></pre>
+py -m pipx install https://terminal-copy.labtutor.app/releases/terminal_copy-0.1.2-py3-none-any.whl</code></pre>
   <h3 id="linux">Linux</h3>
   <p>On Ubuntu or Debian, set up pipx and the desktop clipboard helpers with the commands below. On Fedora, use <code>sudo dnf install pipx wl-clipboard xclip</code>. Open a new terminal and run the pipx install command above.</p>
   <pre><code>sudo apt install pipx wl-clipboard xclip
@@ -34,8 +34,8 @@ pipx ensurepath</code></pre>
   <p>With Homebrew, run <code>brew install pipx</code> and <code>pipx ensurepath</code>. Open a new terminal and run the pipx install command above. macOS includes the clipboard helper.</p>
   <h3>Homebrew on macOS or Linux</h3><p>Install the client directly from the project tap.</p><pre><code>brew install khajiev13/tap/terminal-copy</code></pre>
   <h2 id="docker">Use Docker on your desktop</h2>
-  <p>Download the <a id="docker-client-download" href="https://terminal-copy.labtutor.app/releases/terminal-copy-docker-0.1.1-r2.zip">Docker client kit</a> and extract it. In the extracted folder, run this once with Docker Desktop or Docker Engine running.</p>
-  <pre><code>docker build -t terminal-copy-client:0.1.1 .</code></pre>
+  <p>Download the <a id="docker-client-download" href="https://terminal-copy.labtutor.app/releases/terminal-copy-docker-0.1.2.zip">Docker client kit</a> and extract it. In the extracted folder, run this once with Docker Desktop or Docker Engine running.</p>
+  <pre><code>docker build -t terminal-copy-client:0.1.2 .</code></pre>
   <p>On macOS or Linux, use the launcher to copy a snippet to your clipboard.</p>
   <pre><code>./terminal-copy pulltext classroom-demo/selection_sort</code></pre>
   <p>On Windows, unblock the downloaded script after reviewing it and run it from PowerShell.</p>
@@ -48,5 +48,12 @@ pipx ensurepath</code></pre>
   <p>To share your own code, run this from the folder containing your file.</p>
   <pre><code>pushtext selection_sort selection.c</code></pre>
   <p>Your first push asks for a username. Share the pull command it prints. Pushing the same ID again updates the example. Each snippet is public to anyone who knows its address.</p>
-  <footer>Client 0.1.1 · <a href="https://terminal-copy.labtutor.app/releases/terminal_copy-0.1.1-py3-none-any.whl">Download the Python wheel</a> · <a href="https://github.com/khajiev13/terminal-copy">Source on GitHub</a></footer>
+  <h2 id="stats">Check a snippet’s pull count</h2>
+  <p>Only the publisher can see the total. On the computer you used to publish the snippet, run this with client 0.1.2 or newer. The Docker launcher accepts the same command using its saved publisher volume.</p>
+  <pre><code>pushtext --stats selection_sort</code></pre>
+  <p>Each <code>username/id</code> keeps its count when you replace the text. From the start of tracking, each download served to <code>pulltext</code> 0.1.1 or newer counts once, including repeat pulls and downloads followed by a clipboard error. The counter stores no student identifiers.</p>
+  <h3>Upgrade an existing installation</h3>
+  <p>With Homebrew, run <code>brew update</code> followed by <code>brew upgrade khajiev13/tap/terminal-copy</code>. With pipx, install the current wheel over your previous version. Both upgrades keep the publishing key on your computer.</p>
+  <pre><code>pipx install --force https://terminal-copy.labtutor.app/releases/terminal_copy-0.1.2-py3-none-any.whl</code></pre>
+  <footer>Client 0.1.2 · <a href="https://terminal-copy.labtutor.app/releases/terminal_copy-0.1.2-py3-none-any.whl">Download the Python wheel</a> · <a href="https://github.com/khajiev13/terminal-copy">Source on GitHub</a></footer>
 </main></body></html>

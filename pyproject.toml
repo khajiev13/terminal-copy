@@ -4,8 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "terminal-copy"
-version = "0.1.1"
+version = "0.1.2"
 description = "Publish a text file by name and pull shared code into your desktop clipboard."
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.9"
 dependencies = []
 
