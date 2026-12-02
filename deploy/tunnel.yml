@@ -1,0 +1,5 @@
+credentials-file: /run/credentials/tunnel.json
+ingress:
+  - hostname: terminal-copy.labtutor.app
+    service: http://app:8000
+  - service: http_status:404

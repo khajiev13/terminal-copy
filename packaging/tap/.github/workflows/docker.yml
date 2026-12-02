@@ -1,0 +1,52 @@
+name: Verify published Docker kit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Formula/terminal-copy.rb'
+      - 'test/docker_release.py'
+      - 'test/classroom.py'
+      - '.github/workflows/docker.yml'
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, check: Docker and X11 editor}
+          - {os: macos-latest, check: AppKit bridge with controlled container output}
+          - {os: windows-latest, check: PowerShell bridges with controlled container output}
+    name: ${{ matrix.check }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install X11 and GTK
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xclip xvfb xauth python3-gi gir1.2-gtk-3.0
+      - name: Build released image and paste a public snippet on X11
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python test/docker_release.py
+      - name: Paste controlled bytes into a native macOS editor
+        if: runner.os == 'macOS'
+        run: python test/docker_release.py --host-bridge-only
+      - name: Paste controlled bytes with Windows PowerShell 5.1 and PowerShell 7
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          set "PSModulePath="
+          python test/docker_release.py --host-bridge-only
+      - name: Inspect PowerShell module lookup after a Windows failure
+        if: failure() && runner.os == 'Windows'
+        shell: cmd
+        run: |
+          set "PSModulePath="
+          powershell.exe -NoProfile -Command "$PSVersionTable.PSVersion.ToString(); $env:PSModulePath; (Get-Module -ListAvailable Microsoft.PowerShell.Security).Path"
+          pwsh.exe -NoProfile -Command "$PSVersionTable.PSVersion.ToString(); $env:PSModulePath; (Get-Module -ListAvailable Microsoft.PowerShell.Security).Path"

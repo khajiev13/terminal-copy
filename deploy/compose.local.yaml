@@ -1,0 +1,8 @@
+name: terminal-copy-local
+
+services:
+  mongodb:
+    image: ${TERMINAL_COPY_LOCAL_MONGO_IMAGE:-mongo:7.0}
+  app:
+    ports:
+      - "127.0.0.1:${TERMINAL_COPY_PORT:-8000}:8000"

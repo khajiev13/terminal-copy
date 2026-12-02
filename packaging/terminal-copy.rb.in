@@ -1,0 +1,21 @@
+class TerminalCopy < Formula
+  include Language::Python::Virtualenv
+
+  desc "Share source files by name and copy them into the desktop clipboard"
+  homepage "@@BASE@@"
+  url "@@WHEEL@@", using: :nounzip
+  version "@@VERSION@@"
+  sha256 "@@SHA@@"
+
+  depends_on "python@3.14"
+
+  def install
+    venv = virtualenv_create(libexec, "python3.14")
+    venv.pip_install_and_link(buildpath.glob("*.whl").fetch(0))
+  end
+
+  test do
+    assert_match "usage:", shell_output("#{bin}/pushtext --help")
+    assert_match "usage:", shell_output("#{bin}/pulltext --help")
+  end
+end

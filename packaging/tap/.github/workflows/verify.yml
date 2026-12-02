@@ -1,0 +1,84 @@
+name: Verify classroom install and paste
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Formula/terminal-copy.rb'
+      - '.github/workflows/verify.yml'
+      - 'test/classroom.py'
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, installer: pipx, desktop: windows}
+          - {os: macos-latest, installer: pipx, desktop: mac}
+          - {os: macos-latest, installer: brew, desktop: mac}
+          - {os: ubuntu-24.04, installer: pipx, desktop: x11}
+          - {os: ubuntu-24.04, installer: pipx, desktop: wayland}
+          - {os: ubuntu-24.04, installer: brew, desktop: x11}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      TC_VERIFY_REINSTALL: ${{ matrix.installer }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install wheel with pipx
+        if: matrix.installer == 'pipx'
+        shell: bash
+        run: |
+          python -m pip install pipx
+          wheel=$(sed -n 's/^  url "\([^"]*\.whl\)".*/\1/p' Formula/terminal-copy.rb)
+          python -m pipx install "$wheel"
+          python -m pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"
+      - name: Install Linux clipboard and desktop tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xclip xauth xvfb wl-clipboard sway python3-gi gir1.2-gtk-3.0
+      - name: Add Homebrew to PATH on Linux
+        if: runner.os == 'Linux' && matrix.installer == 'brew'
+        run: |
+          if ! test -x /home/linuxbrew/.linuxbrew/bin/brew; then
+            curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$RUNNER_TEMP/brew-install.sh"
+            NONINTERACTIVE=1 bash "$RUNNER_TEMP/brew-install.sh"
+          fi
+          echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+      - name: Install public Homebrew formula
+        if: matrix.installer == 'brew'
+        run: |
+          brew install khajiev13/tap/terminal-copy
+          brew test khajiev13/tap/terminal-copy
+      - name: Verify both Windows shells can invoke commands
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          pushtext --help
+          cmd /c "pushtext --help && pulltext --help"
+          pulltext --help
+      - name: Publish, pull and paste on Windows or macOS
+        if: runner.os != 'Linux'
+        run: python test/classroom.py
+      - name: Publish, pull and paste on X11
+        if: matrix.desktop == 'x11'
+        run: xvfb-run -a python test/classroom.py
+      - name: Publish, pull and paste on Wayland
+        if: matrix.desktop == 'wayland'
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" GDK_BACKEND=wayland
+          export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman
+          sway -c /dev/null > "$RUNNER_TEMP/sway.log" 2>&1 &
+          for i in {1..40}; do
+            for socket in "$XDG_RUNTIME_DIR"/wayland-*; do
+              if test -S "$socket"; then export WAYLAND_DISPLAY="$(basename "$socket")"; break 2; fi
+            done
+            sleep 0.25
+          done
+          test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+          python test/classroom.py

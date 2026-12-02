@@ -1,0 +1,65 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    printf '%s\n' 'Usage: terminal-copy pushtext ID FILE' '       terminal-copy pulltext USER/ID'
+}
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+case "${1:-}" in
+    -h|--help) usage; exit 0 ;;
+    pushtext) [ "$#" -eq 3 ] || { usage >&2; exit 2; } ;;
+    pulltext) [ "$#" -eq 2 ] || { usage >&2; exit 2; } ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+operation=$1
+address=$2
+source_file=${3:-}
+image=${TERMINAL_COPY_DOCKER_IMAGE:-terminal-copy-client:@@VERSION@@}
+umask 077
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/terminal-copy.XXXXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+set -- docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges -e TERMINAL_COPY_SERVER
+if [ -n "${TERMINAL_COPY_DOCKER_NETWORK:-}" ]; then
+    set -- "$@" --network "$TERMINAL_COPY_DOCKER_NETWORK"
+fi
+
+if [ "$operation" = pushtext ]; then
+    [ -f "$source_file" ] || fail "pushtext: File not found: $source_file"
+    # The private directory protects the staged text. The nonroot container can
+    # read the single mounted file even when the original is owner-readable only.
+    dd if="$source_file" of="$scratch/source" bs=262145 count=1 2>/dev/null || fail "pushtext: Could not read $source_file"
+    chmod 0444 "$scratch/source"
+    volume=${TERMINAL_COPY_DOCKER_VOLUME:-terminal-copy-posix-$(id -u)}
+    mount_source=$(printf '%s' "$scratch/source" | sed 's/"/""/g')
+    "$@" -i --mount "type=bind,\"src=$mount_source\",dst=/input/source,readonly" \
+        --mount "type=volume,src=$volume,dst=/var/lib/terminal-copy" "$image" pushtext -- "$address" /input/source
+    exit $?
+fi
+
+"$@" "$image" python /opt/terminal-copy/desktop_bridge.py -- "$address" > "$scratch/text"
+case "$(uname -s)" in
+    Darwin)
+        # Selecting the native plain-text type also preserves literal RTF/EPS source.
+        /usr/bin/osascript -l JavaScript -e "
+            ObjC.import('AppKit');
+            var data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
+            var board = $.NSPasteboard.generalPasteboard;
+            board.clearContents;
+            if (!board.setDataForType(data, $.NSPasteboardTypeString)) throw Error('Clipboard unavailable');
+        " < "$scratch/text" > /dev/null ;;
+    Linux)
+        if [ -n "${WAYLAND_DISPLAY:-}${WAYLAND_SOCKET:-}" ]; then
+            command -v wl-copy >/dev/null || fail 'pulltext: Install the wl-clipboard package.'
+            wl-copy --type 'text/plain;charset=utf-8' < "$scratch/text" >/dev/null 2>&1 || fail 'pulltext: Could not write to the Wayland clipboard.'
+        elif [ -n "${DISPLAY:-}" ]; then
+            command -v xclip >/dev/null || fail 'pulltext: Install the xclip package.'
+            xclip -selection clipboard -in -target UTF8_STRING < "$scratch/text" >/dev/null 2>&1 || fail 'pulltext: Could not write to the X11 clipboard.'
+        else
+            fail 'pulltext: Open a terminal in a Wayland or X11 desktop session.'
+        fi ;;
+    *) fail 'pulltext: A macOS or Linux desktop is required by this launcher.' ;;
+esac
+printf 'Copied %s to the clipboard.\n' "$address"

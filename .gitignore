@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+build/
+dist/
+.DS_Store
+.env
+.env.*
+.secrets/
+identity.json
+identity.lock
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local project handoffs
+/docs/release.html
+/docs/superpowers/plans/

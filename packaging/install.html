@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install Terminal Copy</title>
+  <style>
+    :root{color-scheme:light;font:17px/1.6 system-ui,sans-serif;color:#17312f;background:#f5f7f3}
+    *{box-sizing:border-box}body{margin:0}main{max-width:52rem;padding:3rem clamp(1.1rem,5vw,3.5rem);margin:auto}
+    h1,h2,h3{line-height:1.17}h1{font-size:clamp(2.6rem,7vw,4.8rem);letter-spacing:-.06em;margin:.3rem 0}
+    h2{border-top:1px solid #b7c7bf;padding-top:1.3rem;margin-top:2rem}h3{margin:1.2rem 0 .35rem;font-size:1.05rem}
+    p{margin:.45rem 0 .85rem}a{color:#06624f;text-underline-offset:.18em}
+    pre{background:#153630;color:#f2fff5;border-radius:.5rem;padding:.9rem 1rem;margin:.45rem 0 1rem;white-space:pre-wrap;overflow-wrap:anywhere}
+    code{font-family:ui-monospace,monospace;font-size:.93em}.lead{font-size:1.2rem;max-width:39rem}
+    nav{display:flex;gap:1.2rem;flex-wrap:wrap;margin:1.5rem 0}footer{border-top:1px solid #b7c7bf;margin-top:3rem;padding-top:1rem}
+  </style>
+</head>
+<body><main>
+  <h1>Terminal Copy</h1>
+  <p class="lead">Share a file of code with your class. One command publishes it, and another copies it to a student’s clipboard.</p>
+  <nav aria-label="Installation instructions"><a href="#windows">Windows</a><a href="#linux">Linux</a><a href="#mac">macOS</a><a href="#docker">Docker</a><a href="#use">Try it</a></nav>
+  <h2>Install both commands</h2>
+  <p>If you have Python 3.9 or newer and pipx, run this in your terminal.</p>
+  <pre><code>pipx install @@WHEEL@@</code></pre>
+  <h3 id="windows">Windows</h3>
+  <p>Install <a href="https://www.python.org/downloads/windows/">Python for Windows</a> with its <code>py</code> launcher. In PowerShell or Command Prompt, run the following, then open a fresh terminal.</p>
+  <pre><code>py -m pip install --user pipx
+py -m pipx ensurepath
+py -m pipx install @@WHEEL@@</code></pre>
+  <h3 id="linux">Linux</h3>
+  <p>On Ubuntu or Debian, set up pipx and the desktop clipboard helpers with the commands below. On Fedora, use <code>sudo dnf install pipx wl-clipboard xclip</code>. Open a new terminal and run the pipx install command above.</p>
+  <pre><code>sudo apt install pipx wl-clipboard xclip
+pipx ensurepath</code></pre>
+  <h3 id="mac">macOS</h3>
+  <p>With Homebrew, run <code>brew install pipx</code> and <code>pipx ensurepath</code>. Open a new terminal and run the pipx install command above. macOS includes the clipboard helper.</p>
+  @@BREW@@
+  <h2 id="docker">Use Docker on your desktop</h2>
+  <p>Download the <a id="docker-client-download" href="@@DOCKER@@">Docker client kit</a> and extract it. In the extracted folder, run this once with Docker Desktop or Docker Engine running.</p>
+  <pre><code>docker build -t terminal-copy-client:@@VERSION@@ .</code></pre>
+  <p>On macOS or Linux, use the launcher to copy a snippet to your clipboard.</p>
+  <pre><code>./terminal-copy pulltext classroom-demo/selection_sort</code></pre>
+  <p>On Windows, unblock the downloaded script after reviewing it and run it from PowerShell.</p>
+  <pre><code>Unblock-File .\terminal-copy.ps1
+.\terminal-copy.ps1 pulltext classroom-demo/selection_sort</code></pre>
+  <p>The same launcher accepts <code>pushtext selection_sort PATH</code>. Docker reads the selected file and keeps your publishing identity in a volume. The launcher writes successful pulls to your desktop clipboard. Linux needs the clipboard helper for your desktop session.</p>
+  <h2 id="use">Try it</h2>
+  <p>Copy the public selection sort example, then paste it into your editor.</p>
+  <pre><code>pulltext classroom-demo/selection_sort</code></pre>
+  <p>To share your own code, run this from the folder containing your file.</p>
+  <pre><code>pushtext selection_sort selection.c</code></pre>
+  <p>Your first push asks for a username. Share the pull command it prints. Pushing the same ID again updates the example. Each snippet is public to anyone who knows its address.</p>
+  <footer>Client @@VERSION@@ · <a href="@@WHEEL@@">Download the Python wheel</a> · <a href="https://github.com/khajiev13/terminal-copy">Source on GitHub</a></footer>
+</main></body></html>

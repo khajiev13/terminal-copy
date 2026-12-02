@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pushtext and pulltext · Classroom tool specification</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172d31; background: #f6f7f3; line-height: 1.55; }
+    * { box-sizing: border-box; }
+    body { max-width: 51rem; margin: 0 auto; padding: 2.5rem clamp(1rem, 5vw, 3.5rem) 4rem; }
+    h1, h2, h3 { line-height: 1.2; }
+    h1 { font-size: clamp(2.25rem, 7vw, 3.65rem); letter-spacing: -.055em; margin: .35rem 0 .75rem; }
+    h2 { font-size: 1.45rem; border-top: 1px solid #bccac3; padding-top: 1.2rem; margin: 2rem 0 .75rem; }
+    h3 { font-size: 1.05rem; margin: 1.15rem 0 .25rem; }
+    p { margin: .4rem 0 .75rem; }
+    .meta { color: #386254; font-weight: 650; }
+    .demo { background: #fcfdfb; border: 1px solid #c1cec5; border-radius: .6rem; padding: .5rem 1.1rem 1rem; margin: 1.25rem 0; }
+    code, pre { font-family: ui-monospace, monospace; }
+    code { font-size: .94em; overflow-wrap: anywhere; }
+    pre { background: #18332f; color: #f0fff5; border-radius: .35rem; padding: .75rem .9rem; margin: .35rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    pre code { font-size: 1em; }
+    li { margin: .48rem 0; }
+    ol, ul { padding-left: 1.45rem; }
+    @media print { body { padding: 0; } h2, h3 { break-after: avoid; } .demo { break-inside: avoid; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="meta">Design for review · 2 December 2026</p>
+    <h1>pushtext &amp; pulltext</h1>
+    <p>Share a live coding example by telling the class one short address. Anyone who installs the tool can publish their own examples or copy someone else’s.</p>
+  </header>
+
+  <div class="demo">
+    <h3>At the teacher’s terminal</h3>
+    <pre><code>pushtext selection_sort selection.c</code></pre>
+    <p>On your first push, the terminal prompts <samp>Choose a username:</samp>. You enter <code>khajiev13</code>. If it is available, the tool claims it, publishes the file and prints the command below. Every later push on this computer uses your saved username automatically, even from another folder or a new terminal.</p>
+    <h3>At a student’s Windows, Linux or macOS terminal</h3>
+    <pre><code>pulltext khajiev13/selection_sort</code></pre>
+    <p>The student can immediately paste the source into their editor or terminal. A second pull after your next push copies the updated example.</p>
+  </div>
+
+  <h2>Who can read and write</h2>
+  <p>Every snippet is public to anyone who knows or guesses its address. Pulling works on a fresh install. The first successful push claims an available username and publishes the first snippet together. Each class member can use the same IDs under their own username, such as <code>aziza/selection_sort</code>.</p>
+  <p><strong>Remembering the publisher.</strong> The client saves the claimed username and its private random key under the current user’s profile, separately from the installed program. It protects the key with per-user file permissions on Linux and macOS and a private access control list on Windows. The server verifies that key on later pushes. The key stays out of commands, share addresses, logs and downloads.</p>
+  <p>If the name is taken, the terminal prints <samp>That username is taken. Choose another:</samp> and lets the user try again in the same command. The first available name they enter becomes their saved username once the push succeeds. Moving to a new computer requires copying the private configuration securely. If the key and its backups are lost, the user can claim a new name.</p>
+
+  <h2>Command behavior</h2>
+  <ul>
+    <li><code>pushtext ID FILE</code> reads one UTF-8 text file using its relative or absolute path, preserving its original line endings. Files containing a NUL character get a text-format error because desktop clipboards use it as a terminator on Windows. A successful push prints <code>pulltext USER/ID</code>. Publishing the same ID again replaces its contents atomically. The last completed server write wins.</li>
+    <li><code>pulltext USER/ID</code> downloads the text, copies it to the system clipboard and prints a short confirmation. The student chooses when and where to paste. The clipboard carries the source text alone, including indentation, Unicode and trailing newlines.</li>
+    <li>Usernames and IDs use lowercase ASCII letters, digits, underscores and hyphens. Each starts with a letter or digit and is 1–64 characters long. A slash separates the two parts of an address. The original filename stays on the publishing computer.</li>
+    <li>Missing files, invalid text, unavailable names, unknown snippets and network errors get a concise diagnostic and a nonzero exit status. A failed publish preserves the previous version. A failed download leaves the clipboard untouched. A missing clipboard helper gets a specific installation hint.</li>
+  </ul>
+
+  <h2>How MongoDB stores shared text</h2>
+  <p>Each publisher has one document in the <code>publishers</code> collection. Its primary key (<code>_id</code>) is the username. Inside the document, <code>texts</code> maps each snippet ID to the exact text the user pushed. For example, two pushes from the same teacher could produce this document.</p>
+  <pre><code>{
+  "_id": "khajiev13",
+  "owner_verifier": "(server-side key verifier)",
+  "texts": {
+    "selection_sort": "void selection_sort(int list[], int length);\n",
+    "hello": "Hello, class!\n"
+  }
+}</code></pre>
+  <p>The first push inserts the username, key verifier and first snippet together. If that username already exists, a retry with the matching key can proceed. A different publisher gets the username prompt again. Later pushes match the username and verifier and update just the named field, such as <code>texts.selection_sort</code>. Concurrent pushes to different IDs both survive. <a href="https://www.mongodb.com/docs/manual/core/write-operations-atomicity/">MongoDB single-document writes</a></p>
+  <p>For <code>pulltext khajiev13/selection_sort</code>, the server looks up <code>khajiev13</code> and returns just the string under <code>texts.selection_sort</code>. The verifier stays on the server. MongoDB’s 16 MiB document limit includes all of one publisher’s text, snippet IDs and metadata. If a push would exceed it, the service reports that the publisher’s storage is full and preserves the previous contents. <a href="https://www.mongodb.com/docs/manual/reference/limits/#bson-documents">MongoDB document size limits</a></p>
+
+  <h2>Installing the two commands</h2>
+  <p>One client package installs both <code>pushtext</code> and <code>pulltext</code> on native Windows, Linux and macOS. It includes the public service address. A student can open a fresh terminal in any folder and pull an example immediately after setup.</p>
+  <ul>
+    <li><strong>All three platforms.</strong> Publish a versioned Python wheel at the service’s HTTPS address. The install page gives a copyable <code>pipx install</code> command containing the full wheel URL, plus platform-specific steps for installing Python 3 and pipx and making the commands available on the user’s path. On Windows the commands run directly in PowerShell and Command Prompt. <a href="https://github.com/pypa/pipx#readme">pipx installation guide</a></li>
+    <li><strong>Homebrew on macOS and Linux.</strong> Publish a formula named <code>terminal-copy</code> in a public project tap. It installs both commands from the same versioned release and declares the Python runtime. The planned command is <code>brew install OWNER/tap/terminal-copy</code>, where <code>OWNER</code> stands for the tap’s GitHub owner. Publish the exact command on the install page once the tap is live and tested. <a href="https://docs.brew.sh/Taps">Homebrew taps</a></li>
+    <li><strong>Docker.</strong> Distribute a desktop kit containing the release wheel, a Dockerfile and shell and PowerShell launchers. Docker runs the client and keeps its publishing key in a volume. A launcher passes the selected file for a push and places successfully downloaded text on the local clipboard for a pull.</li>
+  </ul>
+  <h3>Copying to the desktop clipboard</h3>
+  <ul>
+    <li><strong>Windows.</strong> Write to the native Unicode clipboard. Convert line breaks to Windows CRLF for pasting and preserve the number of trailing line breaks. The stored snippet retains the uploaded line endings. <a href="https://learn.microsoft.com/en-us/windows/win32/dataxchg/standard-clipboard-formats">Windows clipboard text formats</a></li>
+    <li><strong>Linux.</strong> Use <code>wl-copy</code> in a Wayland session or <code>xclip</code> with the clipboard selection in X11. The install guide names each helper’s package. A missing helper or desktop session gets an actionable error.</li>
+    <li><strong>macOS.</strong> Use the system <code>pbcopy</code> command with UTF-8 text. On all three platforms, the pasted text must remain available after the command exits.</li>
+  </ul>
+
+  <h2>Hosting the Flask service</h2>
+  <p>Docker Compose runs the Flask/Gunicorn application, the persistent MongoDB replica set and, for the public deployment, the HTTPS tunnel. A multi-stage Dockerfile builds the wheel, release page and desktop kit from source. A local Compose override exposes the application on loopback for classroom testing.</p>
+  <p>Flask handles the push and pull HTTP requests. On the Linux home server, Gunicorn serves the Flask application behind the public HTTPS route. Flask accesses persistent MongoDB storage through PyMongo. Each client needs only the public HTTPS address. <a href="https://flask.palletsprojects.com/en/stable/deploying/">Flask production deployment</a></p>
+  <p>The proposed file limit is 256 KiB per snippet. Because publishing is open to the internet, the service also bounds write traffic and total storage. At the storage limit it rejects writes that would exceed the budget, while existing snippets remain readable. The builder sets deployment limits to suit the host and documents them.</p>
+  <p>The operator deploys over SSH to a Docker host with HTTPS ingress. Give MongoDB a persistent volume and the Flask service its own public route. Verify the hostname before packaging the client, and serve the release package and all three platforms’ install instructions there.</p>
+  <p>Before distributing the installer, verify the public HTTPS address from outside the home network, publish a sample from a clean client, restart the service and pull the sample again. Classroom success also requires exercising the desktop clipboard in a local graphical session.</p>
+
+  <h2>Approaches considered</h2>
+  <p><strong>Open access.</strong> Students install the commands and start pulling immediately. They choose a username on their first push. The proposed private key preserves ownership without a classroom enrollment step.</p>
+  <p>A class invite would limit access to enrolled users and would require distributing a code. Teacher-approved SSH keys would require each student to register a key before publishing. Both add onboarding that the teacher explicitly wants to avoid.</p>
+
+  <h2>Acceptance checks</h2>
+  <ol>
+    <li>From a fresh user configuration, run <code>pushtext</code> with an ID and file. Enter a taken username, then an available one at the retry prompt. Verify the printed pull command uses the accepted name. Open a new terminal in another folder and publish a different file. Verify the second push uses the same name without prompting and that both snippets can be pulled.</li>
+    <li>Install the release wheel on clean Windows, Linux and macOS systems. Open a fresh shell in another folder, run both commands, and confirm an upgrade retains the publisher’s identity. Check the Windows commands in PowerShell and Command Prompt. For the Homebrew release, install from the public tap on macOS and Linux and repeat the push and pull.</li>
+    <li>Exercise a native Windows desktop, macOS, Linux Wayland and Linux X11. On each, pull before choosing a username. After the process exits, paste into an editor. Check tabs, non-ASCII text, LF and CRLF source files, several trailing newlines, an empty file and a file without a final newline. Compare against the source with only the documented Windows clipboard line-ending conversion.</li>
+    <li>Publish <code>selection.c</code> from a relative path on the teacher’s Mac. Update it under the same ID. From another machine, pull the address printed by each push and verify the pasted text matches the current version.</li>
+    <li>Publish the same ID under two usernames. Race two first pushes for one unused username and verify that exactly one device owns it. Retry from the winning device after a lost response and verify it retains ownership.</li>
+    <li>With real MongoDB, push two different IDs concurrently under one username, then update one of them. Pull both and compare each with its source. Fill one publisher document near its size limit, attempt a replacement that would exceed the limit, and verify the original text still pulls.</li>
+    <li>Start with known clipboard text and pull a missing address. Verify the error and the existing clipboard contents. Try an oversized replacement, verify the existing snippet still pulls, and confirm a fresh installation cannot update another publisher’s name.</li>
+  </ol>
+</main>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terminal Copy operations</title>
+<style>
+  body{font:17px/1.55 system-ui,sans-serif;color:#172820;background:#f7f9f6;max-width:48rem;margin:3rem auto;padding:0 1.2rem}
+  h1,h2{line-height:1.2}h2{margin-top:2rem}pre,code{font-family:ui-monospace,monospace;font-size:.9em}
+  pre{padding:1rem;overflow:auto;background:#e6eee7;border-radius:.4rem}a{color:#165c41}
+</style>
+<main>
+<h1>Terminal Copy operations</h1>
+<p>The public classroom endpoint is <a href="https://terminal-copy.labtutor.app/">terminal-copy.labtutor.app</a>.
+Cloudflare terminates HTTPS and the dedicated named tunnel forwards traffic to Gunicorn inside the Compose project.
+The public configuration leaves the host ports closed. MongoDB joins only the internal storage network.</p>
+<h2>Start a local instance</h2>
+<p>From the source directory, start Docker Engine or Docker Desktop with Linux containers and run:</p>
+<pre>docker compose -f compose.yaml -f deploy/compose.local.yaml up -d --build --wait</pre>
+<p>Open <a href="http://127.0.0.1:8000/">the local installation page</a> or check
+<a href="http://127.0.0.1:8000/healthz">storage readiness</a>. Set <code>TERMINAL_COPY_PORT</code> before starting if
+port 8000 is occupied. The override binds only the host's loopback interface. The wheel, Docker desktop-client bundle,
+install page and service image build from source inside Docker. The <code>terminal-copy-local</code> project has its
+own MongoDB 7 volume. The public project uses MongoDB 8. Set <code>TERMINAL_COPY_LOCAL_MONGO_IMAGE</code>
+before creating a fresh local volume to test another supported release.</p>
+<p>Use the optional CLI service to publish to this local stack. Run the following in a POSIX shell from the source directory.
+Enter a username on the first push. Later runs reuse the publisher identity in the project's <code>client-identity</code> volume.</p>
+<pre>docker compose -f compose.yaml -f deploy/compose.local.yaml run --build --rm \
+  -v "$PWD/examples/selection.c:/input/selection.c:ro" cli pushtext selection /input/selection.c</pre>
+<p>For classroom use, the desktop launchers in the public install page's Docker bundle send
+downloaded text to the host clipboard. The optional Compose CLI uses the local service over loopback inside its network namespace.</p>
+<p>To exercise the full stack in an isolated Compose project, run <code>python3 tests/docker_check.py</code>
+on a Docker host with Python 3.10 or later. The check rebuilds the client, publishes and pulls text, recreates
+the application and database containers, and checks that the sample and publisher identity survived.</p>
+<h2>Update the deployment</h2>
+<p>The app image builds the wheel, desktop-client bundle and install page in its release stage and copies the resulting
+site into the Gunicorn runtime. Set <code>BREW_LIVE=1</code> in the host's <code>.env</code> after verifying the
+<code>khajiev13/homebrew-tap</code> formula. To export release files directly to a workstation with Python 3.11 or later
+and <code>uv</code>, run <code>python3 tools/build_release.py</code>, or <code>python3 tools/build_release.py --brew-live</code>
+to include the verified tap command. The formula is written to <code>packaging/tap/Formula/</code>.</p>
+<p>For a later client change, bump <code>project.version</code> in <code>pyproject.toml</code> and publish a new wheel.
+Keep each announced wheel available at its original URL with its original bytes. Preserve the previous release files under
+<code>site/releases/</code> when preparing an updated deployment. For a desktop-launcher change that uses the same
+wheel, increment <code>packaging/docker-client/revision.txt</code> before building. The new ZIP gets a distinct download
+URL and the install page links to it. Record the new digest when releasing the kit. Keep prior ZIP files and their published hashes alongside the previous wheels.</p>
+<p>For a public deployment, clone the repository on your Docker host. Configure a Cloudflare named tunnel for your own hostname, set the ingress hostname in <code>deploy/tunnel.yml</code>, and route the hostname to the tunnel. Keep the tunnel credential in <code>.secrets/tunnel.json</code> with mode 0400 and its parent directory at mode 0700. In the host's <code>.env</code>, set <code>TUNNEL_ID</code> to the tunnel UUID and set <code>TUNNEL_UID</code> and <code>TUNNEL_GID</code> to the credential owner's numeric UID and GID. Run the following from your checkout on the host.</p>
+<pre>docker compose --profile public up -d --build --wait</pre>
+<p>Keep the published files under <code>site/releases/</code> when updating. The build checks the current wheel and Docker kit against <code>packaging/released-artifacts.json</code>. On a self-hosted instance, set <code>TERMINAL_COPY_SERVER</code> to your HTTPS address in each desktop client's environment.</p>
+<h2>Storage and traffic limits</h2>
+<p>MongoDB stores data in the <code>terminal-copy_database</code> volume. Its single replica-set member is
+<code>mongodb:27017</code> in <code>rs0</code>. The replica set supports transactional updates. All copies of a snippet live on this host.</p>
+<p>The application accepts up to 256 KiB per snippet and a publisher document can use up to 16 MiB.
+The default publishing budget is 64 MiB of logical publisher documents including BSON metadata. MongoDB journals, indexes, the replica log and filesystem overhead use additional space.
+The default rate limit is 120 PUT attempts per UTC minute across the service.
+The host can set <code>MAX_STORAGE_BYTES</code> or <code>MAX_WRITES_PER_MINUTE</code> in <code>.env</code> and apply the Compose update above.</p>
+<h2>Check the running project</h2>
+<pre>docker compose --profile public ps
+docker compose exec -T mongodb mongosh --quiet --eval "db.hello().primary"</pre>
+<p>A primary reports <code>mongodb:27017</code>. Regular service restarts preserve the volume and tunnel identity.</p>
+</main></html>

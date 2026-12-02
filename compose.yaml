@@ -1,0 +1,85 @@
+name: terminal-copy
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  mongodb:
+    image: mongo:8.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25", "--oplogSize", "128"]
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - database:/data/db
+      - ./deploy/replica-health.js:/opt/terminal-copy/replica-health.js:ro
+    networks: [storage]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--norc", "mongodb://127.0.0.1:27017/admin?directConnection=true", "/opt/terminal-copy/replica-health.js"]
+      interval: 15s
+      timeout: 8s
+      retries: 6
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+      target: app
+      args:
+        BREW_LIVE: ${BREW_LIVE:-0}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      MONGO_URI: mongodb://mongodb:27017/?replicaSet=rs0
+      MAX_STORAGE_BYTES: ${MAX_STORAGE_BYTES:-67108864}
+      MAX_WRITES_PER_MINUTE: ${MAX_WRITES_PER_MINUTE:-120}
+    networks: [storage, edge]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).read()"]
+      interval: 15s
+      timeout: 6s
+      retries: 4
+      start_period: 8s
+
+  cli:
+    profiles: [client]
+    build:
+      context: .
+      target: client
+    depends_on:
+      app:
+        condition: service_healthy
+    network_mode: service:app
+    environment:
+      TERMINAL_COPY_SERVER: http://127.0.0.1:8000
+    volumes:
+      - client-identity:/var/lib/terminal-copy
+
+  tunnel:
+    profiles: [public]
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      app:
+        condition: service_healthy
+    user: "${TUNNEL_UID:-65532}:${TUNNEL_GID:-65532}"
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run", "${TUNNEL_ID:-}"]
+    volumes:
+      - ./deploy/tunnel.yml:/etc/cloudflared/config.yml:ro
+      - ./.secrets/tunnel.json:/run/credentials/tunnel.json:ro
+    networks: [edge]
+
+networks:
+  storage:
+    internal: true
+  edge: {}
+
+volumes:
+  database: {}
+  client-identity: {}

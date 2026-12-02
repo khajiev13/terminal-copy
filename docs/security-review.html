@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Terminal Copy | Public release security review</title>
+  <style>
+    :root { color-scheme:light; font:17px/1.55 system-ui,sans-serif; color:#18332d; background:#f6f8f4 }
+    * { box-sizing:border-box }
+    body { margin:0 } main { max-width:61rem; margin:auto; padding:clamp(1.2rem,5vw,4rem) }
+    header { border-top:4px solid #23624d; padding-top:1rem }
+    header p:first-child, dt { font-weight:650; color:#365a50 }
+    h1,h2 { line-height:1.14; letter-spacing:-.03em } h1 { font-size:clamp(2.4rem,6vw,4rem); margin:.3rem 0 1rem }
+    h2 { margin:2.4rem 0 .8rem; font-size:1.6rem } p { margin:.6rem 0 } a { color:#065941; text-underline-offset:.2em }
+    .lead { font-size:1.16rem; max-width:46rem } nav { display:flex; flex-wrap:wrap; gap:.5rem 1.5rem; margin:1rem 0 }
+    dl { display:grid; grid-template-columns:minmax(10rem,1fr) 3fr; gap:0; margin:0 }
+    dt,dd { border-top:1px solid #c8d6ce; padding:.8rem 0 } dd { margin:0; padding-left:1rem }
+    li { margin:.55rem 0 } ul { padding-left:1.35rem } figure { margin:1.2rem 0 }
+    img { display:block; width:100%; height:auto; border:1px solid #d0dbd4 }
+    code { font-size:.91em; overflow-wrap:anywhere } footer { margin-top:2rem; border-top:1px solid #c8d6ce; padding-top:.6rem }
+    @media (max-width:36rem) { dl { display:block } dt { padding:.65rem 0 .1rem } dd { border:0; padding:.1rem 0 .7rem } }
+  </style>
+</head>
+<body><main>
+  <header>
+    <p>Terminal Copy · 2 December 2026</p>
+    <h1>Public release security review</h1>
+    <p class="lead">Use Terminal Copy for code you would share openly with a class. Anyone can read a snippet. Updating an existing publisher’s examples requires the private key saved on that publisher’s computer.</p>
+    <nav aria-label="Project links">
+      <a href="https://github.com/khajiev13/terminal-copy">Open the source on GitHub</a>
+      <a href="https://terminal-copy.labtutor.app/">Install the commands</a>
+      <a href="https://github.com/khajiev13/terminal-copy/security/advisories/new">Report a vulnerability privately</a>
+    </nav>
+  </header>
+  <h2>What the review covered</h2>
+  <dl>
+    <dt>Source and credentials</dt><dd>The first public commit was assembled from explicitly selected files. Gitleaks scanned the source and Git history. The release archives and the wheels inside them were checked separately. No recognized secrets were found. Local identity files, environment files and tunnel credentials were excluded.</dd>
+    <dt>Publisher ownership</dt><dd>In an isolated Docker stack, the packaged client published and retrieved text with its original Unicode and line endings. The server rejected a second publisher’s attempt to update the same username and preserved the original bytes. After the app and MongoDB containers were recreated, the owner could still update the snippet.</dd>
+    <dt>Concurrency and quotas</dt><dd>All 11 server tests passed against a disposable MongoDB 7 replica set with the local Compose configuration. The tests exercised simultaneous username claims, concurrent writes, storage limits, rollback and the shared write limit. The production database runs MongoDB 8.0.38.</dd>
+    <dt>Release integrity</dt><dd>All four wheel and Docker kit downloads matched the project’s recorded SHA-256 hashes. The published client wheels declare no third-party Python runtime dependencies.</dd>
+    <dt>Python packages</dt><dd>The ten installed Python application packages matched the versions checked against OSV and PyPI. Neither source listed an advisory for those versions on the review date. The same check covered the pinned <code>setuptools</code> and <code>uv</code> build tools. <a href="https://google.github.io/osv.dev/post-v1-querybatch/">OSV lookup</a> · <a href="https://docs.pypi.org/api/json/#get-a-release">PyPI release metadata</a></dd>
+  </dl>
+  <h2>What changed before publication</h2>
+  <ul>
+    <li>The Cloudflare connector was updated from <code>2026.3.0</code> to <code>2026.11.2</code> and pinned to its image digest. The newer release includes an HTTP/2 dependency fix for CVE-2026-78659. Whether a public caller could reach the affected code through the old tunnel was unverified. <a href="https://pkg.go.dev/vuln/GO-2026-6603">Go security advisory</a> · <a href="https://github.com/cloudflare/cloudflared/blob/2026.11.2/go.mod">Cloudflare dependency versions</a></li>
+    <li>The server and source-built client Docker images now install a checksum-verified <code>pip 26.3</code> before processing application dependencies. The previous installer, <code>25.0.1</code>, matched six distinct package-installation advisories. Ordinary snippet requests do not invoke the installer. <a href="https://pypi.org/pypi/pip/25.0.1/json">Previous release advisories</a> · <a href="https://pypi.org/project/pip/26.3/">Updated installer</a></li>
+  </ul>
+  <h2>What remains exposed</h2>
+  <dl>
+    <dt>Public, changeable text</dt><dd>Anyone who knows or guesses <code>username/id</code> can read the current contents. The owner may replace them between classes. Share the exact pull command, and ask students to paste into an editor before running code.</dd>
+    <dt>Usernames and keys</dt><dd>The first successful publisher claims the name. A username alone does not verify a teacher’s identity. A stolen key permits updates to every snippet under that name. There is no self-service key recovery, rotation, snippet deletion or expiry.</dd>
+    <dt>Shared capacity</dt><dd>The defaults allow 120 write attempts per minute and 64 MiB of publisher data across the service. One participant can use up the shared allowance and interrupt a class. An individual snippet is limited to 256 KiB. The app has no per-reader throttle.</dd>
+    <dt>Database access</dt><dd>Compose places MongoDB on an internal network with no published database port. It uses no database password. A compromised host or container with storage-network access could read or alter the stored data.</dd>
+  </dl>
+  <figure><a href="superpowers/specs/classroom-text-sharing-architecture.png"><img src="superpowers/specs/classroom-text-sharing-architecture.png" width="1950" height="952" alt="A teacher publishes a text file to Flask and MongoDB. A student's client fetches it and places it on the desktop clipboard."></a></figure>
+  <footer><p>This review covered the source publication, application behavior and selected dependencies on the stated date. The host OS, every container OS package, desktop clipboard utilities and future advisories were outside its scope.</p></footer>
+</main></body></html>
